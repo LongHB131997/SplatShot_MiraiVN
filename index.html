@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Splatshot — 3DGS Editor</title>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.179.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.179.0/examples/jsm/",
+    "playcanvas": "https://cdn.jsdelivr.net/npm/playcanvas@2.25.0/build/playcanvas.min.mjs",
+    "fzstd": "https://cdn.jsdelivr.net/npm/fzstd@0.1.1/esm/index.mjs",
+    "fflate": "https://cdn.jsdelivr.net/npm/fflate@0.8.2/esm/browser.js"
+  }
+}
+</script>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- ─── Menu Bar ──────────────────────────────────────────── -->
+  <nav id="menu-bar">
+    <div id="app-logo">
+      <svg viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="10" fill="#4a9eff" opacity=".8"/><circle cx="12" cy="12" r="6" fill="white" opacity=".5"/><circle cx="12" cy="12" r="3" fill="white"/></svg>
+      Splatshot
+    </div>
+    <div id="menu-items">
+      <div class="menu-item">File
+        <div class="dropdown">
+          <button class="dd-item" data-cmd="new">New Project</button>
+          <div class="dd-sep"></div>
+          <button class="dd-item" data-cmd="save-project">Save Project (.sshot)…</button>
+          <button class="dd-item" data-cmd="import-sshot">Open Project (.sshot)…</button>
+          <div class="dd-sep"></div>
+          <button class="dd-item" data-cmd="import-ply">Import PLY…</button>
+          <button class="dd-item" data-cmd="import-spz">Import SPZ…</button>
+          <button class="dd-item" data-cmd="import-ksplat">Import KSplat…</button>
+          <button class="dd-item" data-cmd="import-rad">Import RAD…</button>
+          <button class="dd-item" data-cmd="import-e57">Import E57 point cloud…</button>
+          <button class="dd-item" data-cmd="import-glb">Import GLB…</button>
+          <div class="dd-sep"></div>
+          <button class="dd-item" data-cmd="export-ply">Export Active Layer (PLY)…</button>
+          <button class="dd-item" data-cmd="export-spz">Export Active Layer (SPZ)…</button>
+          <button class="dd-item" data-cmd="export-e57" title="Export splat centers and RGB as Z-up points">Export Active Layer (E57)…</button>
+          <button class="dd-item" data-cmd="export-sog">Export SOG / LOD…</button>
+          <button class="dd-item" data-cmd="export-glb">Export Active Layer (GLB)…</button>
+          <button class="dd-item" data-cmd="export-blueprint-glb">Export Blueprint (GLB)…</button>
+          <button class="dd-item" data-cmd="export-collision-glb">Export Collision (GLB)…</button>
+          <button class="dd-item" data-cmd="export-merged-ply">Merge &amp; Export (PLY)…</button>
+          <button class="dd-item" data-cmd="export-merged-spz">Merge &amp; Export (SPZ)…</button>
+          <div class="dd-sep"></div>
+          <button class="dd-item" data-cmd="export-package">Export Package (ZIP)…</button>
+        </div>
+      </div>
+      <div class="menu-item">Edit
+        <div class="dropdown">
+          <button class="dd-item" data-cmd="undo">Undo <span class="shortcut">Ctrl+Z</span></button>
+          <button class="dd-item" data-cmd="redo">Redo <span class="shortcut">Ctrl+Y</span></button>
+          <div class="dd-sep"></div>
+          <button class="dd-item" data-cmd="select-all">Select All <span class="shortcut">Ctrl+A</span></button>
+          <button class="dd-item" data-cmd="deselect">Deselect <span class="shortcut">Ctrl+D</span></button>
+          <div class="dd-sep"></div>
+          <button class="dd-item" data-cmd="dup-layer">Duplicate Layer <span class="shortcut">Ctrl+J</span></button>
+          <button class="dd-item" data-cmd="delete-selected">Delete Selected Splats <span class="shortcut">Del</span></button>
+        </div>
+      </div>
+      <div class="menu-item">Layer
+        <div class="dropdown">
+          <button class="dd-item" data-cmd="new-layer">New Layer</button>
+          <button class="dd-item" data-cmd="new-group">New Group</button>
+          <div class="dd-sep"></div>
+          <button class="dd-item" data-cmd="dup-layer">Duplicate Layer <span class="shortcut">Ctrl+J</span></button>
+          <button class="dd-item" data-cmd="del-layer">Delete Layer</button>
+          <div class="dd-sep"></div>
+          <button class="dd-item" data-cmd="merge-down">Merge Down</button>
+          <button class="dd-item" data-cmd="merge-visible">Merge Visible</button>
+          <button class="dd-item" data-cmd="flatten">Flatten All</button>
+          <div class="dd-sep"></div>
+          <button class="dd-item" data-cmd="split-layer">Split by Selection <span class="shortcut">Ctrl+Shift+J</span></button>
+          <div class="dd-sep"></div>
+          <button class="dd-item" data-cmd="align-floor" title="Fits a plane through the selected splats (RANSAC) and levels the layer so that plane rests flat on the floor">Align Floor to Selection <span class="shortcut">Ctrl+Shift+F</span></button>
+        </div>
+      </div>
+      <div class="menu-item">Filter
+        <div class="dropdown">
+          <button class="dd-item" data-cmd="brightness-contrast">Brightness / Contrast…</button>
+          <button class="dd-item" data-cmd="hue-saturation">Hue / Saturation…</button>
+          <button class="dd-item" data-cmd="color-balance">Color Balance…</button>
+          <div class="dd-sep"></div>
+          <button class="dd-item" data-cmd="invert">Invert Colors</button>
+          <button class="dd-item" data-cmd="desaturate">Desaturate</button>
+          <div class="dd-sep"></div>
+          <button class="dd-item" data-cmd="remove-transparent">Remove Transparent Splats</button>
+          <button class="dd-item" data-cmd="trim-outliers">Trim Outliers…</button>
+          <div class="dd-sep"></div>
+          <button class="dd-item" data-cmd="fog-removal">Floor Fog Removal… <span class="shortcut">Ctrl+Shift+G</span></button>
+        </div>
+      </div>
+      <div class="menu-item">View
+        <div class="dropdown">
+          <button class="dd-item" data-cmd="reset-view">Reset View</button>
+          <button class="dd-item" data-cmd="fit-view">Fit to View <span class="shortcut">F</span></button>
+          <div class="dd-sep"></div>
+          <button class="dd-item" data-cmd="toggle-grid" id="menu-grid">Show Grid</button>
+          <button class="dd-item" data-cmd="toggle-axes" id="menu-axes">Show Axes</button>
+          <button class="dd-item" data-cmd="toggle-bg">Dark Background</button>
+          <div class="dd-item" style="cursor:default">
+            <span>Background Color</span>
+            <input type="color" id="menu-bg-color" value="#0d0d0d" style="width:26px;height:18px;padding:0;border:none;background:none;cursor:pointer">
+          </div>
+          <button class="dd-item" data-cmd="toggle-points" id="menu-points">Show Points</button>
+          <button class="dd-item" data-cmd="toggle-hide-splats" id="menu-hide-splats">Hide Splats</button>
+          <button class="dd-item" data-cmd="adaptive-resolution" id="menu-adaptive" role="menuitemcheckbox" aria-checked="true">✓ Adaptive Resolution</button>
+          <button class="dd-item" data-cmd="live-brush" id="menu-live-brush" role="menuitemcheckbox" aria-checked="true">✓ Live Brush Preview</button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- ─── Tool Options Bar ─────────────────────────────────── -->
+  <div id="tool-options">
+    <div id="tool-options-content">
+      <!-- Filled dynamically -->
+    </div>
+  </div>
+
+  <!-- ─── Workspace ────────────────────────────────────────── -->
+  <div id="workspace">
+
+    <!-- Left Toolbar -->
+    <div id="toolbar">
+      <button class="tool-btn active" data-tool="orbit" title="Orbit / Pan (V)">
+        <svg viewBox="0 0 24 24"><path d="M12 2L8 6h2.5v5.5H5V9L1 13l4 4v-2.5h5.5V20H8l4 4 4-4h-2.5v-5.5H19V16l4-4-4-4v2.5h-5.5V6H17z"/></svg>
+      </button>
+      <button class="tool-btn" data-tool="transform" title="Transform · Move, Rotate &amp; Scale (T)">
+        <svg viewBox="0 0 24 24"><path d="M10 9h4V6h3l-5-5-5 5h3v3zm-1 1H6V7l-5 5 5 5v-3h3v-4zm14 2l-5-5v3h-3v4h3v3l5-5zm-9 3h-4v3H7l5 5 5-5h-3v-3z"/></svg>
+      </button>
+      <div class="tool-sep"></div>
+      <button class="tool-btn" data-tool="paint" title="Paint Brush (B)">
+        <svg viewBox="0 0 24 24"><path d="M7 14c-1.66 0-3 1.34-3 3 0 1.31-1.16 2-2 2 .92 1.22 2.49 2 4 2 2.21 0 4-1.79 4-4 0-1.66-1.34-3-3-3zm13.71-9.37l-1.34-1.34c-.39-.39-1.02-.39-1.41 0L9 12.25 11.75 15l8.96-8.96c.39-.39.39-1.02 0-1.41z"/></svg>
+      </button>
+      <button class="tool-btn" data-tool="erase" title="Eraser (E)">
+        <svg viewBox="0 0 24 24"><path d="M15.14 3c-.51 0-1.02.2-1.41.59L2.59 14.73c-.78.77-.78 2.04 0 2.83L5.03 20h7.66l8.72-8.72c.79-.78.79-2.05 0-2.83l-4.85-4.86c-.39-.39-.9-.59-1.42-.59zm-3.54 14H6.17L4 14.83l5-5 5.14 5.14-2.54 2.03z"/></svg>
+      </button>
+      <button class="tool-btn" data-tool="colorpick" title="Color Picker (I)">
+        <svg viewBox="0 0 24 24"><path d="M20.71 5.63l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-3.12 3.12-1.41-1.42-1.42 1.42 1.41 1.41L6 14.82V19h4.18l6.6-6.6 1.41 1.42 1.42-1.42-1.42-1.41 3.12-3.12c.4-.39.4-1.02 0-1.24zM8 17H7v-1l6.6-6.6 1 1L8 17z"/></svg>
+      </button>
+      <div class="tool-sep"></div>
+      <button class="tool-btn" data-tool="wall" title="Splat Wall (W)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <rect x="3" y="5" width="18" height="14" rx="1"/>
+          <line x1="9"  y1="5"  x2="9"  y2="19"/>
+          <line x1="15" y1="5"  x2="15" y2="19"/>
+          <line x1="3"  y1="10" x2="21" y2="10"/>
+          <line x1="3"  y1="15" x2="21" y2="15"/>
+        </svg>
+      </button>
+      <div class="tool-sep"></div>
+      <button class="tool-btn" data-tool="blueprint" title="Blueprint / Collision Plan (D)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 20V10l8-6 8 6v10"/>
+          <path d="M4 20h5M13 20h7"/>
+          <path d="M9 20v-6h6v6"/>
+        </svg>
+      </button>
+      <button class="tool-btn" data-tool="split-axis" title="Split by Axis (S)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="2" y1="12" x2="22" y2="12" stroke-dasharray="4 3"/>
+        </svg>
+      </button>
+      <button class="tool-btn" data-tool="measure" title="Measure &amp; Scale (K) — pick two points, then set the real-world distance between them">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <circle cx="5" cy="19" r="2.3"/>
+          <circle cx="19" cy="5" r="2.3"/>
+          <line x1="7" y1="17" x2="17" y2="7"/>
+        </svg>
+      </button>
+      <div class="tool-sep"></div>
+      <button class="tool-btn" data-tool="select-box" title="Box Select (M)">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="1" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4 2"/></svg>
+      </button>
+      <button class="tool-btn" data-tool="select-circle" title="Circle Select (C)">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4 2"/></svg>
+      </button>
+      <button class="tool-btn" data-tool="select-lasso" title="Polygonal Lasso Select (L)">
+        <svg viewBox="0 0 24 24"><polygon points="12,3 21,8 19,18 7,21 2,14 6,5" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="tool-btn" data-tool="select-lasso-free" title="Freehand Lasso Select (Shift+L)">
+        <svg viewBox="0 0 24 24"><path d="M12 3c3 0 5 2 4 5-1 2-4 2-3 5 1 2 4 1 5-1 1 3-2 6-5 6-4 0-8-3-8-7 0-4 3-8 7-8z" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      </button>
+      <button class="tool-btn" data-tool="select-cube" title="Cube Select (Shift+B)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 2" stroke-linejoin="round" stroke-linecap="round">
+          <path d="M12 3L3 8v8l9 5 9-5V8z"/>
+          <line x1="3" y1="8" x2="12" y2="13"/>
+          <line x1="21" y1="8" x2="12" y2="13"/>
+          <line x1="12" y1="13" x2="12" y2="21"/>
+        </svg>
+      </button>
+      <div class="tool-sep"></div>
+      <button class="tool-btn" id="btn-toggle-grid" title="Grid" data-cmd="toggle-grid">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <rect x="2" y="2" width="20" height="20" rx="1"/>
+          <line x1="2" y1="9" x2="22" y2="9"/>
+          <line x1="2" y1="15" x2="22" y2="15"/>
+          <line x1="9" y1="2" x2="9" y2="22"/>
+          <line x1="15" y1="2" x2="15" y2="22"/>
+        </svg>
+      </button>
+      <button class="tool-btn" id="btn-toggle-axes" title="Axes" data-cmd="toggle-axes">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="20" x2="20" y2="20"/>
+          <line x1="4" y1="20" x2="4" y2="4"/>
+          <line x1="4" y1="20" x2="12" y2="12"/>
+          <polyline points="17,20 20,20 20,17"/>
+          <polyline points="4,7 4,4 7,4"/>
+          <polyline points="9,15 12,12 15,12"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Main Viewport -->
+    <div id="viewport">
+      <canvas id="brush-overlay"></canvas>
+      <canvas id="main-canvas"></canvas>
+      <svg id="multi-gizmo" class="hidden" aria-label="Transform selected layers"></svg>
+      <output id="gizmo-readout" hidden></output>
+      <canvas id="axis-gizmo" width="90" height="90" title="Click axis to enter orthographic view · Click center to return to perspective"></canvas>
+      <div id="drop-zone" class="hidden">
+        <div id="drop-message">
+          <svg viewBox="0 0 24 24" width="56" height="56"><path fill="#4a9eff" d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z"/></svg>
+          <p>Drop PLY, SPZ, KSplat, RAD, E57, GLB or SSHOT here</p>
+          <small>or use File → Import</small>
+        </div>
+      </div>
+      <div id="vp-controls">
+        <button class="vp-btn" data-cmd="reset-view" title="Reset View">⟳</button>
+        <button class="vp-btn" data-cmd="fit-view" title="Fit View">⊞</button>
+        <button class="vp-btn" data-cmd="toggle-points" id="vp-points-btn" title="Show Points (G)"><svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor"><circle cx="3" cy="4" r="1.5"/><circle cx="8" cy="2" r="1.5"/><circle cx="13" cy="5" r="1.5"/><circle cx="5" cy="9" r="1.5"/><circle cx="11" cy="11" r="1.5"/><circle cx="3" cy="13" r="1.5"/><circle cx="9" cy="14" r="1.5"/></svg></button>
+        <button class="vp-btn" data-cmd="toggle-hide-splats" id="vp-hide-splats-btn" title="Hide Splats"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="5.5"/><line x1="4" y1="4" x2="12" y2="12"/></svg></button>
+        <button id="panels-toggle" title="Toggle Panels (P)">▶</button>
+      </div>
+      <div id="loading-overlay" class="hidden">
+        <div id="loading-spinner"></div>
+        <div id="loading-text">Loading…</div>
+      </div>
+    </div>
+
+    <!-- Right Panels -->
+    <div id="right-panels">
+      <div id="panel-width-resizer" title="Drag to resize panel width"></div>
+
+      <!-- Color Panel -->
+      <div class="panel" id="color-panel">
+        <div class="panel-hdr collapsible collapsed" data-target="color-body">
+          <svg class="collapse-arrow" viewBox="0 0 10 6" width="10"><path d="M0 0l5 6 5-6z" fill="currentColor"/></svg>
+          Color
+        </div>
+        <div class="panel-body" id="color-body" style="max-height:0;overflow:hidden">
+          <div id="color-row">
+            <div id="color-swatches">
+              <div id="swatch-bg" title="Background (click to swap)"></div>
+              <div id="swatch-fg" title="Foreground Color"></div>
+            </div>
+            <div id="color-hex-wrap">
+              <span>#</span><input type="text" id="hex-val" maxlength="6" value="000000">
+            </div>
+          </div>
+          <canvas id="color-sv" width="226" height="140"></canvas>
+          <canvas id="color-hue" width="226" height="14"></canvas>
+          <div class="sliders">
+            <div class="sl-row"><label>R</label><input type="range" id="sl-r" min="0" max="255" value="0"><input type="number" id="nb-r" min="0" max="255" value="0" class="nb"></div>
+            <div class="sl-row"><label>G</label><input type="range" id="sl-g" min="0" max="255" value="0"><input type="number" id="nb-g" min="0" max="255" value="0" class="nb"></div>
+            <div class="sl-row"><label>B</label><input type="range" id="sl-b" min="0" max="255" value="0"><input type="number" id="nb-b" min="0" max="255" value="0" class="nb"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-resizer" data-resize-target="color-body" title="Drag to resize"></div>
+
+      <!-- Properties Panel -->
+      <div class="panel" id="props-panel">
+        <div class="panel-hdr collapsible" data-target="props-body">
+          <svg class="collapse-arrow" viewBox="0 0 10 6" width="10"><path d="M0 0l5 6 5-6z" fill="currentColor"/></svg>
+          Properties
+        </div>
+        <div class="panel-body" id="props-body">
+          <div id="props-content">
+            <p class="panel-empty">Select a layer</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-resizer" data-resize-target="props-body" title="Drag to resize"></div>
+
+      <!-- Layers Panel -->
+      <div class="panel panel-grow" id="layers-panel">
+        <div class="panel-hdr">
+          Layers
+          <div class="panel-hdr-actions">
+            <button class="icon-btn" id="btn-new-group" title="New Group">
+              <svg viewBox="0 0 16 16" width="13" height="13"><rect x="1" y="4" width="6" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="9" y="2" width="6" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="1" y="9" width="6" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+            </button>
+            <button class="icon-btn" id="btn-new-layer" title="New Layer">
+              <svg viewBox="0 0 16 16" width="13" height="13"><rect x="2" y="2" width="12" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 5v6M5 8h6" stroke="currentColor" stroke-width="1.5"/></svg>
+            </button>
+            <button class="icon-btn" id="btn-del-layer" title="Delete Layer">
+              <svg viewBox="0 0 16 16" width="13" height="13"><path d="M3 5h10M6 5V3h4v2M7 7v5M9 7v5" stroke="currentColor" stroke-width="1.2" fill="none"/><rect x="4" y="5" width="8" height="8" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>
+            </button>
+          </div>
+        </div>
+        <div id="layer-controls">
+          <div class="lc-row">
+            <label>Blend</label>
+            <select id="lc-blend">
+              <option value="normal">Normal</option>
+              <option value="add">Add</option>
+              <option value="multiply">Multiply</option>
+            </select>
+          </div>
+          <div class="lc-row">
+            <label>Opacity</label>
+            <input type="range" id="lc-opacity" min="0" max="100" value="100">
+            <input type="number" id="lc-opacity-num" min="0" max="100" value="100" class="nb">
+            <span>%</span>
+          </div>
+        </div>
+        <div id="layers-list">
+          <!-- Rendered by UIManager -->
+        </div>
+        <div id="layers-footer">
+          <button class="layer-action-btn" data-cmd="merge-down" title="Merge Down">⬇</button>
+          <button class="layer-action-btn" data-cmd="dup-layer" title="Duplicate">⧉</button>
+          <button class="layer-action-btn" data-cmd="del-layer" title="Delete">🗑</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ─── Status Bar ────────────────────────────────────────── -->
+  <div id="status-bar">
+    <span id="sb-tool">Orbit</span>
+    <span class="sb-sep">|</span>
+    <span id="sb-info">No layers</span>
+    <span class="sb-sep">|</span>
+    <span id="sb-splats">0 splats</span>
+    <span id="sb-right">
+      <span id="sb-pos"></span>
+      <span id="sb-zoom">100%</span>
+    </span>
+  </div>
+</div>
+
+<!-- Hidden file input -->
+<input type="file" id="file-input" accept=".ply,.spz,.ksplat,.rad,.e57,.glb,.sshot" multiple hidden>
+
+<!-- Toast notifications -->
+<div id="toasts"></div>
+
+<!-- Live Filter Panel (non-blocking, floats over viewport) -->
+<div id="filter-panel" class="fp-hidden">
+  <div class="fp-header" id="fp-drag-handle">
+    <span id="fp-title">Filter</span>
+    <button id="fp-close" title="Cancel">✕</button>
+  </div>
+  <div id="fp-body"></div>
+  <div class="fp-footer">
+    <button id="fp-cancel" class="btn-secondary">Cancel</button>
+    <button id="fp-apply" class="btn-primary">Apply</button>
+  </div>
+</div>
+
+<!-- Modal -->
+<div id="modal-overlay" class="hidden">
+  <div id="modal-box">
+    <div id="modal-hdr">
+      <span id="modal-title">Dialog</span>
+      <button id="modal-close" class="modal-x">×</button>
+    </div>
+    <div id="modal-body"></div>
+    <div id="modal-footer">
+      <button id="modal-cancel" class="btn-secondary">Cancel</button>
+      <button id="modal-ok" class="btn-primary">OK</button>
+    </div>
+  </div>
+</div>
+
+<!-- Context Menu -->
+<div id="ctx-menu" class="hidden"></div>
+
+<dialog id="e57-dialog" aria-labelledby="e57-title">
+  <form>
+    <h2 id="e57-title">Import E57 point cloud</h2>
+    <fieldset>
+      <label>Source<select id="e57-scan"></select></label>
+      <label>Point budget
+        <select id="e57-budget">
+          <option value="250000">250,000 · Quick preview</option>
+          <option value="1000000" selected>1 million</option>
+          <option value="2000000">2 million</option>
+          <option value="5000000">5 million</option>
+        </select>
+      </label>
+      <label>Radius (mm)<input type="number" id="e57-radius" value="12" min="0.01" max="10000" step="any" required></label>
+      <label class="e57-check"><input id="e57-yup" type="checkbox" checked> Convert Z-up to Y-up</label>
+      <label class="e57-check"><input id="e57-center" type="checkbox" checked> Center cloud at origin</label>
+      <p>Creates round splats with RGB colors or grayscale intensity. Larger scans are sampled evenly. Clear centering to keep registered positions across separate imports.</p>
+    </fieldset>
+    <p id="e57-status" role="status"></p>
+    <footer>
+      <button class="btn-secondary" type="button" id="e57-cancel">Cancel</button>
+      <button class="btn-primary" type="submit" id="e57-run">Import</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog id="sog-dialog" aria-labelledby="sog-title">
+  <form>
+    <h2 id="sog-title">Export SOG</h2>
+    <fieldset>
+      <label>Source
+        <select id="sog-source">
+          <option value="active">Active splat layer</option>
+          <option value="visible">Merge visible splat layers</option>
+        </select>
+      </label>
+      <label>Detail levels
+        <select id="sog-levels">
+          <option value="1">1 · Single SOG</option>
+          <option value="2">2 · Streaming ZIP</option>
+          <option value="3">3 · Streaming ZIP</option>
+          <option value="4">4 · Streaming ZIP</option>
+          <option value="5">5 · Streaming ZIP</option>
+        </select>
+      </label>
+      <label>Compression quality
+        <select id="sog-quality">
+          <option value="100">High · Keep all splats</option>
+          <option value="75">Balanced · Keep 75%</option>
+          <option value="50">Compact · Keep 50%</option>
+        </select>
+      </label>
+      <label>WebP compression
+        <select id="sog-effort">
+          <option value="0">Fast</option>
+          <option value="4" selected>Standard</option>
+          <option value="9">Maximum effort</option>
+        </select>
+      </label>
+      <p>Quality sets the starting splat count. Each additional level halves it. WebP effort trades encoding time for file size without further quality loss.</p>
+    </fieldset>
+    <div id="sog-preview"></div>
+    <div id="sog-stage" hidden>
+      <div class="sog-tools">
+        <select id="sog-level" aria-label="Preview detail level"></select>
+        <button id="sog-fit" type="button" class="btn-secondary">Fit view</button>
+      </div>
+      <div id="sog-surface"></div>
+      <p>Drag to orbit · Scroll to zoom · Right-drag to pan</p>
+    </div>
+    <p id="sog-status" role="status"></p>
+    <footer>
+      <button class="btn-secondary" type="button" id="sog-build">Preview LODs</button>
+      <button class="btn-secondary" type="button" id="sog-cancel">Cancel</button>
+      <button class="btn-primary" type="submit" id="sog-submit">Export</button>
+    </footer>
+  </form>
+</dialog>
+
+<!-- Export Package Panel -->
+<div id="export-package-overlay" class="hidden">
+  <div id="epp-sidebar">
+    <div id="epp-header">
+      <span>Export Package</span>
+      <button id="epp-close" class="modal-x" title="Close">×</button>
+    </div>
+    <div id="epp-body">
+      <div class="modal-field">
+        <label>Hotel ID</label>
+        <input type="text" id="epp-hotel-id" placeholder="AB12 or AB123" title="Exactly 2 letters followed by 2 or 3 digits">
+      </div>
+      <div class="modal-field">
+        <label>Venue</label>
+        <input type="text" id="epp-venue" placeholder="VE01 or VE01VE02" title="One or more uppercase VE codes, each followed by exactly 2 digits">
+      </div>
+      <div class="modal-field">
+        <label>Filename</label>
+        <div id="epp-filename-preview" class="modal-preview">—</div>
+      </div>
+
+      <div class="epp-sep"></div>
+
+      <div class="modal-field">
+        <label>Venue (Splat Layer)</label>
+        <select id="epp-sel-venue"><option value="">— None —</option></select>
+      </div>
+      <div class="modal-field">
+        <label>Blueprint Layer</label>
+        <select id="epp-sel-blueprint"><option value="">— None —</option></select>
+      </div>
+      <div class="modal-field">
+        <label>Collision Layer</label>
+        <select id="epp-sel-collision"><option value="">— None —</option></select>
+      </div>
+      <div class="modal-field">
+        <button id="epp-overlay-toggle" class="topt-btn" style="width:100%" disabled title="Overlay the Collision plan on top of the Blueprint as a translucent red tint — pick both a Blueprint and a Collision layer first">Show Collision Over Blueprint</button>
+      </div>
+
+      <div class="epp-sep"></div>
+
+      <div id="epp-dims">
+        <div class="epp-dim-row"><span>X size</span><span id="epp-dim-x">—</span></div>
+        <div class="epp-dim-row"><span>Z size</span><span id="epp-dim-z">—</span></div>
+      </div>
+      <ul id="epp-errors"></ul>
+    </div>
+    <div id="epp-footer">
+      <button id="epp-cancel" class="btn-secondary">Cancel</button>
+      <button id="epp-export" class="btn-primary" disabled>Export ZIP</button>
+    </div>
+  </div>
+  <div id="epp-preview-wrap">
+    <canvas id="epp-canvas"></canvas>
+  </div>
+</div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
