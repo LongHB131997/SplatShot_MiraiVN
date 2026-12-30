@@ -1,4 +1,3 @@
-import { MultiGizmo } from './MultiGizmo.js';
 /**
  * Splatshot — 3DGS Editor
  * Main application entry point
@@ -14,6 +13,7 @@ import { decodeSPZ, SpzWriter } from './SpzCodec.js';
 import { importE57 } from './E57Import.js';
 import { decodeRAD } from './RadCodec.js';
 
+import { MultiGizmo } from './MultiGizmo.js';
 import { LayerManager, Layer, LayerGroup, MeshLayer, bumpIdCounter } from './LayerManager.js';
 import { ToolManager } from './ToolManager.js';
 import { UIManager } from './UIManager.js';
@@ -2643,6 +2643,7 @@ function wireDragDrop() {
 }
 
 // ─── Keyboard shortcuts ───────────────────────────────────────
+// ─── Keyboard shortcuts ───────────────────────────────────────
 function wireKeyboard() {
   document.addEventListener('keydown', e => {
     if (document.querySelector('dialog[open]')) return;
@@ -2717,6 +2718,7 @@ function wireKeyboard() {
       case '[': app.tools.adjustBrushSize(-2); break;
       case ']': app.tools.adjustBrushSize(2); break;
     }
+    app.transformCtrl?.sync();
   });
 }
 
@@ -2800,7 +2802,10 @@ function wireEvents() {
 
   // Toolbar tools
   document.querySelectorAll('.tool-btn[data-tool]').forEach(btn => {
-    btn.addEventListener('click', () => app.tools.setTool(btn.dataset.tool));
+    btn.addEventListener('click', () => {
+      app.tools.setTool(btn.dataset.tool);
+      app.transformCtrl?.sync();
+    });
   });
 
   // Viewport control buttons (canvas overlay + toolbar view toggles)
