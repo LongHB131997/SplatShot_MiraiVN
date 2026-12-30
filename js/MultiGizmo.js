@@ -16,6 +16,7 @@ export class MultiGizmo {
     this.space = 'world';
     this.dragging = false;
     this.object = null;
+    this.layoutKey = null;
     this.svg = document.getElementById('multi-gizmo');
     const handle = (mode, axis, shape, title) =>
       `<g data-mode="${mode}" data-axis="${axis}" style="color:${colors[axes.indexOf(axis)] || '#f7f9ff'}">
@@ -33,6 +34,7 @@ export class MultiGizmo {
       handle('translate', 'view', '<circle class="tip" r="7"/>', 'Move in view plane'),
       handle('scale', 'uniform', '<circle class="target" r="10"/><path class="tip" d="M0 -8L8 0L0 8L-8 0Z"/>', 'Scale uniformly'),
     ].join('');
+    this.svg.classList.add('hidden');
     this.handles = [...this.svg.children];
     this.readout = document.getElementById('gizmo-readout');
     this.svg.addEventListener('pointerdown', e => this.pointerDown(e));
@@ -45,9 +47,7 @@ export class MultiGizmo {
         if (e.pointerId === this.pointer?.id) this.end(true);
       });
     }
-    window.addEventListener('blur', () => { this.end(true); this.alt = false; });
-    window.addEventListener('keydown', e => { this.alt = e.altKey; });
-    window.addEventListener('keyup', e => { this.alt = e.altKey; });
+    window.addEventListener('blur', () => { this.end(true); });
   }
 
   setMode(mode) {
@@ -63,14 +63,22 @@ export class MultiGizmo {
   detach() {
     this.end(true);
     this.object = null;
+    this.layoutKey = null;
+    if (this.readout) this.readout.hidden = true;
     this.svg.classList.add('hidden');
   }
 
   sync() {
     const { layers, tools, pivotHelper, undo } = this.app;
     const active = layers.getActive();
-    if (!active?.mesh || !layers.isVisible(active) || layers.isLocked(active) || undo._busy) {
-      if (this.object) this.detach();
+    if (
+      tools.tool !== 'transform' ||
+      !active?.mesh ||
+      !layers.isVisible(active) ||
+      layers.isLocked(active) ||
+      undo._busy
+    ) {
+      if (this.object || !this.svg.classList.contains('hidden')) this.detach();
       return;
     }
     if (!this.dragging) {
@@ -78,10 +86,8 @@ export class MultiGizmo {
       else pivotHelper.position.copy(active.mesh.position);
       this.object = pivotHelper;
     }
-    // Painting and region selection must work under the handles. Alt gives
-    // temporary access to them without leaving the current editing tool.
-    const direct = ['orbit','transform','zoom'].includes(tools.tool);
-    const passive = (!direct && !this.alt) || tools._pickingPivot || tools._painting || tools._selecting;
+    // Pivot picking / active drags on canvas must still work under the handles.
+    const passive = tools._pickingPivot || tools._painting || tools._selecting;
     this.svg.classList.toggle('passive', passive && !this.dragging);
     this.layout(active);
   }
@@ -91,9 +97,12 @@ export class MultiGizmo {
     const cam = isOrtho ? orthoCamera : camera;
     const w = canvas.clientWidth, h = canvas.clientHeight;
     const p = this.object.position.clone().project(cam);
-    this.svg.classList.toggle('hidden', !Number.isFinite(p.x) || p.z < -1 || p.z > 1);
+    const offscreen = !Number.isFinite(p.x) || !Number.isFinite(p.y) || p.z < -1 || p.z > 1;
+    this.svg.classList.toggle('hidden', offscreen);
+    if (offscreen) return;
+
     const x = (1 + p.x) * w / 2, y = (1 - p.y) * h / 2;
-    const key = [x, y, ...cam.quaternion, ...active.mesh.quaternion, this.space].join(',');
+    const key = [x, y, w, h, ...cam.quaternion, ...active.mesh.quaternion, this.space].join(',');
     if (key === this.layoutKey) return;
     this.layoutKey = key;
     this.svg.style.transform = `translate(${x}px,${y}px)`;
@@ -106,10 +115,10 @@ export class MultiGizmo {
       v.applyQuaternion(inverse);
       // A head-on axis has no projected length. Give it a diagonal depth
       // handle so it is still reachable in orthographic and straight-on views.
-      const angle = Math.hypot(v.x,v.y) < 0.075 ? 135 : Math.atan2(-v.y,v.x) * degrees;
+      const angle = Math.hypot(v.x, v.y) < 0.075 ? 135 : Math.atan2(-v.y, v.x) * degrees;
       return { angle, facing: v.z };
     };
-    for (let i=0; i<3; i++) {
+    for (let i = 0; i < 3; i++) {
       const { angle, facing } = project(i, this.space === 'local');
       const ring = this.handles[i];
       ring.setAttribute('transform', `rotate(${angle})`);
@@ -117,11 +126,11 @@ export class MultiGizmo {
         el.setAttribute('rx', Math.max(0.23, Math.abs(facing)) * 66);
         el.setAttribute('ry', 66);
       }
-      const arrow = this.handles[3+i];
+      const arrow = this.handles[3 + i];
       arrow.setAttribute('transform', `rotate(${angle})`);
       arrow.querySelector('text').setAttribute('transform', `rotate(${-angle} 111 0)`);
       arrow.dataset.angle = angle;
-      const scale = this.handles[6+i];
+      const scale = this.handles[6 + i];
       const localAngle = project(i, true).angle;
       scale.setAttribute('transform', `rotate(${localAngle}) translate(42 0) rotate(${-localAngle})`);
       scale.dataset.angle = localAngle;
@@ -156,7 +165,7 @@ export class MultiGizmo {
     const g = this.gesture;
     const { pivotHelper, individualPivots } = this.app;
     const rotation = new THREE.Quaternion();
-    const scale = new THREE.Vector3(1,1,1);
+    const scale = new THREE.Vector3(1, 1, 1);
     if (g.mode === 'rotate') rotation.setFromAxisAngle(g.direction, value);
     if (g.mode === 'scale') {
       if (g.axis === 'uniform') scale.setScalar(value);
@@ -189,7 +198,7 @@ export class MultiGizmo {
   end(cancel = false) {
     if (!this.dragging || !this.gesture) return;
     const { mode, before, entries, orbitEnabled } = this.gesture;
-    const changed = entries.some(({layer, pos, rotation, scale}) =>
+    const changed = entries.some(({ layer, pos, rotation, scale }) =>
       layer.mesh && (pos.distanceToSquared(layer.mesh.position) > 1e-18 ||
         scale.distanceToSquared(layer.mesh.scale) > 1e-18 ||
         1 - Math.abs(rotation.dot(layer.mesh.quaternion)) > 1e-12));
@@ -217,6 +226,7 @@ export class MultiGizmo {
   }
 
   pointerDown(e) {
+    if (this.app.tools?.tool !== 'transform') return;
     const handle = e.target.closest('[data-mode]');
     if (e.button !== 0 || !handle || !this.begin(handle.dataset.mode, handle.dataset.axis)) return;
     e.preventDefault();
@@ -243,12 +253,12 @@ export class MultiGizmo {
     const fine = e.shiftKey ? 0.1 : 1;
     p.dx += (e.clientX - p.x) * fine;
     p.dy += (e.clientY - p.y) * fine;
-    const along = p.dx*p.ux + p.dy*p.uy;
+    const along = p.dx * p.ux + p.dy * p.uy;
     let value, text;
     if (mode === 'translate') {
       const distance = snap(along * p.units);
       value = direction ? direction.clone().multiplyScalar(distance) :
-        new THREE.Vector3(snap(p.dx*p.units), snap(-p.dy*p.units), 0).applyQuaternion(p.view);
+        new THREE.Vector3(snap(p.dx * p.units), snap(-p.dy * p.units), 0).applyQuaternion(p.view);
       text = (direction ? distance : value.length()).toFixed(3) + ' m';
     } else if (mode === 'scale') {
       const amount = axis === 'uniform' ? p.dx - p.dy : along;
@@ -257,7 +267,7 @@ export class MultiGizmo {
     } else {
       const facing = direction.clone().applyQuaternion(p.view.clone().invert()).z;
       const ax = p.x - p.cx, ay = p.y - p.cy, bx = e.clientX - p.cx, by = e.clientY - p.cy;
-      p.angle += Math.atan2(ay*bx - ax*by, ax*bx + ay*by) * fine * (facing < 0 ? -1 : 1);
+      p.angle += Math.atan2(ay * bx - ax * by, ax * bx + ay * by) * fine * (facing < 0 ? -1 : 1);
       value = p.angle;
       text = (value * degrees).toFixed(1) + '°';
     }
